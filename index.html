@@ -537,6 +537,34 @@ document.addEventListener("keydown",e=>{if(!$("#editorPage").classList.contains(
 $("#searchResults").insertAdjacentHTML("beforebegin",'<div class="chips"><input class="field" id="repWith" placeholder="Replace with"><button id="repAll">Replace in all files</button></div>');
 $("#repAll").onclick=()=>{const q=$("#globalSearch").value,r=$("#repWith").value;if(!q)return toast("Type the text to find.");const found=Object.keys(state.files).filter(n=>state.files[n].content.includes(q));if(!found.length)return toast("No exact match (capital letters must match).");confirmBox(`Replace "${q}" with "${r}" in ${found.length} files?`,()=>{found.forEach(n=>createFile(n,state.files[n].content.split(q).join(r),false));if(!E()&&state.active)fb.value=state.files[state.active].content;$("#globalSearch").oninput();toast("Replaced")})};
 const ready=()=>{if(!state.editor)return setTimeout(ready,500);zoom(0)};zoom(0);if(window.require)ready()}
+
+// ---- 500+ more tools and a stronger tool screen ----
+{const add=(cat,name,f)=>{if(flat.some(t=>t.n===name))return;(TOOLS[cat]=TOOLS[cat]||{})[name]=f;flat.push({c:cat,n:name,f})};
+const each1=fn=>t=>t.split("\n").map(x=>x.trim()?fn(x.trim()):x).join("\n"),fmt=v=>String(+v.toPrecision(10));
+const UNITS={Length:"mm .001,cm .01,m 1,km 1000,inches .0254,feet .3048,yards .9144,miles 1609.344,nautical-miles 1852,micrometres .000001",Weight:"mg .000001,g .001,kg 1,tonnes 1000,ounces .028349523,pounds .45359237,stones 6.35029318,carats .0002,quintals 100",Area:"sq-cm .0001,sq-m 1,sq-km 1000000,sq-inches .00064516,sq-feet .09290304,sq-yards .83612736,acres 4046.8564,hectares 10000,sq-miles 2589988.11",Volume:"ml .001,litres 1,cubic-m 1000,teaspoons .00492892,tablespoons .0147868,cups .236588,US-pints .473176,US-quarts .946353,US-gallons 3.785412,UK-gallons 4.54609",Data:"bits .125,bytes 1,KB 1024,MB 1048576,GB 1073741824,TB 1099511627776,Kbit 125,Mbit 125000",Time:"milliseconds .001,seconds 1,minutes 60,hours 3600,days 86400,weeks 604800,months 2629746,years 31556952",Speed:"m/s 1,km/h .27777778,mph .44704,knots .51444444,ft/s .3048",Pressure:"Pa 1,kPa 1000,bar 100000,psi 6894.757,atm 101325,mmHg 133.322",Energy:"J 1,kJ 1000,cal 4.184,kcal 4184,Wh 3600,kWh 3600000",Power:"W 1,kW 1000,MW 1000000,horsepower 745.69987",Frequency:"Hz 1,kHz 1000,MHz 1000000,GHz 1000000000",Angle:"degrees 1,radians 57.29577951,gradians .9,turns 360"};
+for(const[cat,list]of Object.entries(UNITS)){const u=list.split(",").map(x=>x.split(" "));for(const[a,x]of u)for(const[b,y]of u)if(a!==b)add(cat,a+" to "+b,each1(v=>isNaN(v)?v:fmt(v*x/y)))}
+const BASE={binary:[2,"0b"],octal:[8,"0o"],decimal:[10,""],hexadecimal:[16,"0x"]};
+for(const a in BASE)for(const b in BASE)if(a!==b)add("Numbers",a+" to "+b,each1(v=>{const[r,pre]=BASE[a],d=v.toLowerCase().replace(new RegExp("^"+(pre||"$^")),"");const ok="0123456789abcdef".slice(0,r);if(![...d].every(c=>ok.includes(c)))return"Not "+a+": "+v;return BigInt(pre+d).toString(BASE[b][0])}));
+const DELIM={comma:",",tab:"\t",semicolon:";",pipe:"|",space:" ","new line":"\n",colon:":"};
+for(const a in DELIM)for(const b in DELIM)if(a!==b)add("Separators",a+" separator to "+b,t=>t.split(DELIM[a]).join(DELIM[b]));
+for(const tag of"p li h1 h2 h3 h4 h5 h6 span div strong em code td th option button a label blockquote pre small mark".split(" "))add("Wrap","Wrap lines in "+tag+" tag",each1(v=>`<${tag}>${escapeHtml(v)}</${tag}>`));
+for(const[n,o,c]of[["round brackets","(",")"],["square brackets","[","]"],["curly braces","{","}"],["angle brackets","<",">"],["single quotes","'","'"],["double quotes",'"','"'],["backticks","`","`"],["stars","**","**"],["underscores","_","_"],["CSS comment","/* "," */"],["HTML comment","<!-- "," -->"]]){add("Wrap","Add "+n,each1(v=>o+v+c));add("Wrap","Remove "+n,each1(v=>v.startsWith(o)&&v.endsWith(c)?v.slice(o.length,v.length-c.length):v))}
+for(const h of["SHA-1","SHA-256","SHA-384","SHA-512"])add("Hash",h+" hash",async t=>[...new Uint8Array(await crypto.subtle.digest(h,new TextEncoder().encode(t)))].map(x=>x.toString(16).padStart(2,"0")).join(""));
+const MATH={Square:v=>v*v,Cube:v=>v**3,"Square root":Math.sqrt,"Cube root":Math.cbrt,Reciprocal:v=>1/v,Double:v=>v*2,Half:v=>v/2,Round:Math.round,Floor:Math.floor,Ceiling:Math.ceil,Absolute:Math.abs,Negate:v=>-v,"Natural log":Math.log,"Log base 10":Math.log10,"Percent to decimal":v=>v/100,"Decimal to percent":v=>v*100,"Add 18 percent GST":v=>v*1.18,"Remove 18 percent GST":v=>v/1.18,"Add 5 percent GST":v=>v*1.05};
+for(const[n,f]of Object.entries(MATH))add("Math",n,each1(v=>isNaN(v)?v:fmt(f(+v))));}
+
+const baseTool=openTool;let auto=true;
+openTool=i=>{baseTool(i);const t=flat[i],tin=$("#tin"),tout=$("#tout"),box=$("#toolsPage .chips"),info=document.createElement("p");tout.after(info);
+const run1=async quiet=>{const v=tin.value;try{const r=await t.f(v);if(tin.isConnected&&tin.value===v){tout.value=r;info.textContent=v.length+" characters in, "+String(r).length+" out"}}catch(e){tout.value="";info.textContent="Check the input: "+e.message;if(!quiet)toast(info.textContent)}};
+$("#go").onclick=()=>run1();let due;tin.oninput=()=>{clearTimeout(due);if(auto)due=setTimeout(()=>run1(true),150)};
+const btn=(label,f)=>{const b=document.createElement("button");b.textContent=label;b.onclick=()=>f(b);box.append(b)};const have=fn=>()=>tout.value?fn(tout.value):toast("No result yet.");
+btn("Auto run: "+(auto?"on":"off"),b=>{auto=!auto;b.textContent="Auto run: "+(auto?"on":"off")});
+btn("Load current file",()=>{if(!state.active)return toast("Open a file first.");tin.value=currentValue();run1()});
+btn("Replace current file",have(v=>state.active?confirmBox("Replace all text in "+state.active+"?",()=>{createFile(state.active,v,false);persist();openFile(state.active)}):toast("Open a file first.")));
+btn("Download result",have(v=>downloadFile("result.txt",v)));
+btn("Paste",()=>navigator.clipboard?.readText().then(v=>{tin.value=v;run1()},()=>toast("Paste was blocked.")));
+btn("Clear",()=>{tin.value=tout.value=info.textContent=""});
+if(tin.value&&auto&&t.c!=="Create")run1(true)};
 load();renderOpenEditors();renderRecent();renderTemplates();renderProjects();renderSnippets();const first=Object.keys(state.files)[0];if(first){state.active=first;state.open=[first];$("#fallbackEditor").value=state.files[first].content;renderTabs();renderOpenEditors();updateStatus()}initMonaco();
 })();
 </script>
